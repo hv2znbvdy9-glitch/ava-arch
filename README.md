@@ -1,73 +1,73 @@
 # AVA-ARCH
 
-Exploratory character-level analysis for ancient script corpora. This is an
-initial implementation, not a decipherment system or a production-ready
-service.
+Eine Python-Bibliothek zur **strukturellen** Analyse von Schriftzeichensequenzen:
+Markov-Modelle, Entropie, LZ78, optionale neuronale Merkmalsextraktion und
+Visualisierung. Das Projekt entschlüsselt keine Schriften und trifft keine
+Aussagen über die Bedeutung historischer Zeichen. Mitgelieferte Beispiele
+verwenden synthetische Daten.
 
-## Install and run
+## Installation und Beispiele
 
-Python 3.10 or later:
+Python 3.10–3.12:
 
 ```bash
+python -m venv .venv
+source .venv/bin/activate
 python -m pip install -e '.[test]'
 python -m unittest discover -s tests -v
 ava-arch analyze --text 'abab' --window-size 2
 ava-arch analyze --script inscription.txt
-uvicorn ava_arch.api:app --host 127.0.0.1 --port 8000
+python examples/analyze_ancient_script.py --output ./plots
 ```
 
-Files passed to `--script` must be UTF-8. Output is JSON. The service provides
-interactive OpenAPI documentation at <http://127.0.0.1:8000/docs>.
+TensorFlow ist eine große Abhängigkeit und wird für neuronale Funktionen erst
+beim Aufruf benötigt. Das Beispiel trainiert mit `--neural` ein kleines
+LSTM-Modell auf synthetischen Zufallsdaten und speichert mit `--output` vier
+Grafiken. Trainingsergebnisse sind keine wissenschaftliche Evidenz. Für
+Server ohne Bildschirm `MPLBACKEND=Agg` setzen.
+
+```python
+from ava_arch import MarkovChain, shannon_entropy
+
+chain = MarkovChain(order=1).train("abacaba")
+print(chain.analyze_transitions())
+print(shannon_entropy("abacaba"))  # Bits
+```
+
+### CLI und API
+
+Die CLI gibt JSON mit Frequenzen, Markov-Übergängen, Shannon-/Rényi-Entropie,
+LZ78-Phrasenzahl und nicht überlappenden Entropiefenstern aus. Die Analyse
+verarbeitet höchstens 10.000 Unicode-Codepoints pro Eingabe.
 
 ```bash
+uvicorn ava_arch.api:app --host 127.0.0.1 --port 8000
 curl -X POST http://127.0.0.1:8000/analyze \
   -H 'Content-Type: application/json' \
   -d '{"text":"abab","alpha":2,"window_size":2}'
 ```
 
-`POST /generate` accepts e.g. `{"alphabet":"abc","length":20,"seed":7}`;
-the alphabet must contain unique characters. `/ws/analyze` accepts the same
-JSON objects as `/analyze`, and returns one analysis per message. Invalid
-messages receive an error object; subsequent messages may still be sent.
-`entropy_windows` provides data for a heatmap, not a rendered visualization.
+Swagger/OpenAPI ist unter <http://127.0.0.1:8000/docs> verfügbar. `POST
+/generate` erzeugt reproduzierbare synthetische Zeichenfolgen; `/ws/analyze`
+liefert Analysen über WebSocket. `entropy_windows` liefert Daten zur
+Visualisierung, aber keine interaktive Heatmap. `docker compose up --build`
+startet den API-Container, lokal an `127.0.0.1:8000` gebunden.
 
-Alternatively, run `docker compose up --build`; the API is bound to localhost
-on port 8000. `docker build -t ava-arch .` builds the image separately.
+Weitere Informationen: [Dokumentation](docs/README.md),
+[mathematische Grundlagen](docs/MATHEMATICAL_FOUNDATIONS.md),
+[Anwendungsleitfaden](docs/USAGE_GUIDE.md). Lizenz: [MIT](LICENSE).
 
-## Methods and limitations
+## Wissenschaftliche Grenzen und Sicherheit
 
-The unit of analysis is a Unicode **code point**, including spaces, punctuation
-and newlines. No Unicode normalization, grapheme segmentation, transliteration
-or language-specific preprocessing is performed. Choose and document corpus
-preprocessing before comparing results.
+Die Kennzahlen sind empirische Statistiken, keine Entropieraten oder
+Entzifferungsergebnisse. `ava_arch.analysis` wertet Codepoints einschließlich
+Leerzeichen und Satzzeichen direkt aus; `ScriptProcessor` bietet optionale
+Unicode-Normalisierung und Zeichenextraktion. Datenaufbereitung muss bei
+Vergleichen dokumentiert werden. LZ78 zählt Phrasen, einschließlich eines
+unvollständigen Schlussfragments. Synthetische Sequenzen werden gleichverteilt
+und unabhängig aus dem Alphabet gezogen und modellieren keine historische
+Schrift.
 
-For empirical symbol frequencies \(p_i\), Shannon entropy is
-\(H=-\sum_i p_i\log_2 p_i\), and Rényi entropy is
-\(H_\alpha=(1-\alpha)^{-1}\log_2\sum_i p_i^\alpha\), with Shannon used
-at the limit \(\alpha=1\). Values are in bits per symbol; they are not entropy
-rates. The Markov matrix contains observed adjacent-symbol conditional
-probabilities, without smoothing. Lempel–Ziv complexity here is the **LZ78
-phrase count**, including a final incomplete phrase, not a normalized entropy
-estimate. Windows are non-overlapping and the last may be shorter.
-
-Synthetic sequences sample uniformly and independently from the supplied
-alphabet; seeded generation is reproducible and is intended for tests, not as
-a model of actual ancient writing. Input is limited to 10,000 code points.
-Statistical results alone do not establish linguistic structure or decipherment.
-
-## Scope and security
-
-The present code covers basic statistics, synthetic data, a CLI, API and a
-local container. It does **not** yet include neural training, graphical
-visualizations, notebooks, databases or migrations, reports, model export,
-benchmarks, release publishing, Kubernetes, or Hodgkin–Huxley simulation.
-There is no authentication, persistence, TLS, rate limiting, or request-body
-size enforcement before JSON parsing. Do not expose this service publicly
-without implementing and configuring those protections.
-
-## Deutsch
-
-AVA-ARCH analysiert Zeichenfolgen mit Markov-Übergängen, Shannon- und
-Rényi-Entropie sowie LZ78-Phrasenzählung. Die Installation und Beispiele stehen
-oben. Die Ergebnisse sind explorativ und keine Entzifferung; die weiteren
-geplanten Funktionen und Sicherheitsmaßnahmen sind noch nicht implementiert.
+Die API hat derzeit keine Authentifizierung, TLS, Ratenbegrenzung,
+Persistenz oder vorgeschaltete Begrenzung der JSON-Request-Body-Größe. Den
+Service nicht ohne zusätzliche Schutzmaßnahmen öffentlich betreiben.
