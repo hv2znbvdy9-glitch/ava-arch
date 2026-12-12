@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=78.1.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ava-arch"
+version = "0.1.0"
+description = "Baseline ancient-script character and entropy analysis"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+ava-arch = "ava_arch.cli:main"
+
+[tool.setuptools]
+packages = ["ava_arch"]
