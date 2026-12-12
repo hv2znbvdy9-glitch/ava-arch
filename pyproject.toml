@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ava-arch"
+version = "0.1.0"
+description = "Ancient script analysis with Markov and information-theoretic tools"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi==0.168.0",
+    "python-multipart==0.0.34",
+    "uvicorn==0.56.0",
+]
+
+[project.scripts]
+ava-arch = "ava_arch.tools.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["ava_arch*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
