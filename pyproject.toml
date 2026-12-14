@@ -21,7 +21,7 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["httpx>=0.28.1,<1"]
-neural = ["tensorflow==2.19.0", "keras==3.15.0"]
+neural = ["tensorflow==2.19.0", "keras==3.12.4"]
 
 [project.scripts]
 ava-arch = "ava_arch.cli:main"
