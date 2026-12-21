@@ -1,15 +1,20 @@
 """HTTP and WebSocket interfaces to the analysis engine."""
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+import asyncio
+
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 
 from .analysis import MAX_TEXT_LENGTH, analyze, generate_script
-from .information_orbs import OrbCreate, OrbMerge, OrbStore, render_dashboard
+from .information_orbs import LiveOrbUpdate, OrbCreate, OrbMerge, OrbStore, render_dashboard
+from .interconnect import OrbEventHub
 
 
 app = FastAPI(title="AVA-ARCH", version="0.1.0")
 orb_store = OrbStore()
+orb_events = OrbEventHub()
 
 
 class AnalysisRequest(BaseModel):
@@ -66,15 +71,18 @@ def dashboard() -> str:
 
 @app.get("/orbs")
 def list_orbs(query: str = "", tag: str = "") -> dict:
-    return {"items": orb_store.list(query=query, tag=tag), "count": len(orb_store.list(query=query, tag=tag))}
+    items = orb_store.list(query=query, tag=tag)
+    return {"items": items, "count": len(items)}
 
 
 @app.post("/orbs", status_code=201)
-def create_orb(request: OrbCreate) -> dict:
+async def create_orb(request: OrbCreate) -> dict:
     try:
-        return orb_store.create(request)
+        orb = orb_store.create(request)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    await orb_events.publish("kugel-changed", orb)
+    return orb
 
 
 @app.get("/orbs/{serial}")
@@ -86,30 +94,71 @@ def get_orb(serial: str) -> dict:
 
 
 @app.put("/orbs/{serial}")
-def update_orb(serial: str, request: OrbCreate) -> dict:
+async def update_orb(serial: str, request: OrbCreate) -> dict:
     try:
         orb = orb_store.update(serial, request)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Information orb not found") from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    await orb_events.publish("kugel-changed", orb)
     return orb
 
 
 @app.delete("/orbs/{serial}", status_code=204)
-def delete_orb(serial: str) -> None:
+async def delete_orb(serial: str) -> None:
     try:
         orb_store.delete(serial)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Information orb not found") from exc
+    await orb_events.publish("kugel-changed", {"serial": serial, "deleted": True})
 
 
 @app.post("/orbs/{serial}/merge")
-def merge_orb(serial: str, request: OrbMerge) -> dict:
+async def merge_orb(serial: str, request: OrbMerge) -> dict:
     try:
-        return orb_store.merge(serial, request)
+        orb = orb_store.merge(serial, request)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Information orb not found") from exc
+    await orb_events.publish("kugel-changed", orb)
+    return orb
+
+
+@app.post("/interconnect/update")
+async def update_live_orb(request: LiveOrbUpdate) -> dict:
+    try:
+        orb = orb_store.update_live(request)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Information orb not found") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="Linked information orb not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await orb_events.publish("kugel-changed", orb)
+    return orb
+
+
+@app.get("/interconnect/events")
+async def interconnect_events(request: Request) -> StreamingResponse:
+    async def stream():
+        queue = orb_events.subscribe()
+        try:
+            snapshot = {"items": orb_store.list()}
+            yield orb_events.encode(0, "snapshot", snapshot)
+            while not await request.is_disconnected():
+                try:
+                    event_id, name, payload = await asyncio.wait_for(queue.get(), timeout=15)
+                    yield orb_events.encode(event_id, name, payload)
+                except asyncio.TimeoutError:
+                    yield ": keep-alive\n\n"
+        finally:
+            orb_events.unsubscribe(queue)
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.get("/orbs/export/json")
