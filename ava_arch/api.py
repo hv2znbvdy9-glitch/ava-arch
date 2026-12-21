@@ -1,12 +1,15 @@
 """HTTP and WebSocket interfaces to the analysis engine."""
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field, ValidationError
 
 from .analysis import MAX_TEXT_LENGTH, analyze, generate_script
+from .information_orbs import OrbCreate, OrbMerge, OrbStore, render_dashboard
 
 
 app = FastAPI(title="AVA-ARCH", version="0.1.0")
+orb_store = OrbStore()
 
 
 class AnalysisRequest(BaseModel):
@@ -54,3 +57,64 @@ async def analyze_stream(websocket: WebSocket) -> None:
                 await websocket.send_json(result)
     except WebSocketDisconnect:
         pass
+
+
+@app.get("/dashboard", response_class=HTMLResponse)
+def dashboard() -> str:
+    return render_dashboard(orb_store.list())
+
+
+@app.get("/orbs")
+def list_orbs(query: str = "", tag: str = "") -> dict:
+    return {"items": orb_store.list(query=query, tag=tag), "count": len(orb_store.list(query=query, tag=tag))}
+
+
+@app.post("/orbs", status_code=201)
+def create_orb(request: OrbCreate) -> dict:
+    try:
+        return orb_store.create(request)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.get("/orbs/{serial}")
+def get_orb(serial: str) -> dict:
+    orb = orb_store.get(serial)
+    if orb is None:
+        raise HTTPException(status_code=404, detail="Information orb not found")
+    return orb
+
+
+@app.put("/orbs/{serial}")
+def update_orb(serial: str, request: OrbCreate) -> dict:
+    try:
+        orb = orb_store.update(serial, request)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Information orb not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return orb
+
+
+@app.delete("/orbs/{serial}", status_code=204)
+def delete_orb(serial: str) -> None:
+    try:
+        orb_store.delete(serial)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Information orb not found") from exc
+
+
+@app.post("/orbs/{serial}/merge")
+def merge_orb(serial: str, request: OrbMerge) -> dict:
+    try:
+        return orb_store.merge(serial, request)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Information orb not found") from exc
+
+
+@app.get("/orbs/export/json")
+def export_orbs() -> JSONResponse:
+    return JSONResponse(
+        content=orb_store.export(),
+        headers={"Content-Disposition": 'attachment; filename="ava-information-orbs.json"'},
+    )

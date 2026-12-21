@@ -53,6 +53,14 @@ liefert Analysen über WebSocket. `entropy_windows` liefert Daten zur
 Visualisierung, aber keine interaktive Heatmap. `docker compose up --build`
 startet den API-Container, lokal an `127.0.0.1:8000` gebunden.
 
+Das lokale Dashboard <http://127.0.0.1:8000/dashboard> verwaltet
+Informationskugeln per Seriennummer. Die Daten werden standardmäßig in
+`~/.local/share/ava-arch/information-orbs.json` gespeichert und lassen sich über
+`GET /orbs/export/json` als JSON-Protokoll exportieren. `AVA_ARCH_ORB_DATA`
+kann einen anderen lokalen Pfad festlegen. Das Dashboard führt keine Shell-
+oder Remote-Befehle aus und verbindet sich nicht automatisch mit GitHub oder
+anderen Anwendungen.
+
 Weitere Informationen: [Dokumentation](docs/README.md),
 [mathematische Grundlagen](docs/MATHEMATICAL_FOUNDATIONS.md),
 [Anwendungsleitfaden](docs/USAGE_GUIDE.md). Lizenz: [MIT](LICENSE).
