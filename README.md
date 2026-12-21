@@ -61,6 +61,21 @@ kann einen anderen lokalen Pfad festlegen. Das Dashboard führt keine Shell-
 oder Remote-Befehle aus und verbindet sich nicht automatisch mit GitHub oder
 anderen Anwendungen.
 
+Live-Updates werden ohne zusätzliche Abhängigkeit über SSE verteilt:
+`GET /interconnect/events` sendet zuerst einen Snapshot und danach Ereignisse
+`kugel-changed`. `POST /interconnect/update` akzeptiert `sn`, `newData` und
+optional `linkTo`; die Daten werden zusammengeführt und lokal gespeichert.
+Nur bereits vorhandene Kugeln können verknüpft werden. Zum lokalen Start auf
+Port 8765:
+
+```bash
+uvicorn ava_arch.api:app --host 127.0.0.1 --port 8765
+python -m unittest discover -s tests -p 'test_interfaces.py' -v
+```
+
+Das ist ein einzelner lokaler API-Prozess, kein dauerhafter Cloud-Dienst und
+keine Verbindung zu GitHub, Snapchat, Siri oder anderen Anwendungen.
+
 Weitere Informationen: [Dokumentation](docs/README.md),
 [mathematische Grundlagen](docs/MATHEMATICAL_FOUNDATIONS.md),
 [Anwendungsleitfaden](docs/USAGE_GUIDE.md). Lizenz: [MIT](LICENSE).
@@ -76,6 +91,8 @@ unvollständigen Schlussfragments. Synthetische Sequenzen werden gleichverteilt
 und unabhängig aus dem Alphabet gezogen und modellieren keine historische
 Schrift.
 
-Die API hat derzeit keine Authentifizierung, TLS, Ratenbegrenzung,
-Persistenz oder vorgeschaltete Begrenzung der JSON-Request-Body-Größe. Den
-Service nicht ohne zusätzliche Schutzmaßnahmen öffentlich betreiben.
+Die Analyse-API hat derzeit keine Authentifizierung, TLS, Ratenbegrenzung oder
+vorgeschaltete Begrenzung der JSON-Request-Body-Größe. Kugeldaten werden lokal
+als JSON-Datei gespeichert; SSE-Abonnenten und Ereignisverläufe sind nur im
+laufenden Prozess vorhanden. Den Service nicht ohne zusätzliche
+Schutzmaßnahmen öffentlich betreiben.
